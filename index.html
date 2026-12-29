@@ -1249,7 +1249,7 @@ adsgram-task{display:block;width:100%;color:#fff;--adsgram-task-font-size:15px;-
   }
 
   function claim(btn) {
-    if (S.nex * RATE < 0.0001) { toast('Mining poora hone par claim kar sakte ho.'); return; }
+    if (S.nex * RATE < 0.0001) { toast('You can claim after mining is complete.'); return; }
     var gain = 0;
     update(function (d) {
       gain = Math.round(d.nex * RATE * 10000) / 10000;
@@ -1266,7 +1266,7 @@ adsgram-task{display:block;width:100%;color:#fff;--adsgram-task-font-size:15px;-
       var st = +a.slice(2);
       if (running()) toast('Mining is already running.');
       else if (S.boost['s' + st]) toast('Stage ' + st + ' is already done.');
-      else if (st > 1 && !S.boost['s' + (st - 1)]) toast('Pehle Stage ' + (st - 1) + ' ka ad dekho.');
+      else if (st > 1 && !S.boost['s' + (st - 1)]) toast('Please watch the Stage ' + (st - 1) + ' ad first.');
       else if (adWait()) toast('Next ad in ' + adWait() + 's.');
       else openAdsPage(st);
     } else if (a === 'taskAds') {
@@ -1452,7 +1452,7 @@ adsgram-task{display:block;width:100%;color:#fff;--adsgram-task-font-size:15px;-
       box.appendChild(img);
     };
     img.src = c.logoUrl;
-  }, function (e) { alert('Logo load nahi hua: ' + e.message); });
+  }, function (e) { alert('Could not load the logo: ' + e.message); });
 })();
 </script>
 <!-- NEXUS MACHINE ADD-ON: ise index.html me </body> se just pehle paste karo -->
