@@ -1451,5 +1451,79 @@ adsgram-task{display:block;width:100%;color:#fff;--adsgram-task-font-size:15px;-
   }, function (e) { alert('Logo load nahi hua: ' + e.message); });
 })();
 </script>
+<!-- NEXUS MACHINE ADD-ON: ise index.html me </body> se just pehle paste karo -->
+<style>
+/* Ad dekhne ke baad button = power machine */
+.mach{display:none;position:absolute;inset:3px;z-index:3;border-radius:15px;background:linear-gradient(180deg,#1b2c3d,#07111a)}
+.mach svg{display:block;width:100%;height:100%}
+.adtab.on .mach{display:block}
+.adtab.on .tin,.adtab.on .tface{visibility:hidden}
+.adtab.on{animation:mShake .18s linear infinite,tabglow 1.4s ease-in-out infinite}
+.mach .gear,.mach .gear2{transform-box:fill-box;transform-origin:center;animation:spin 2s linear infinite}
+.mach .gear2{animation-direction:reverse;animation-duration:1.4s}
+.mach .cell{animation:mCell 1.2s ease-in-out infinite}
+.mach .bolt{animation:mBlink .6s steps(2) infinite}
+
+/* Machine se gol tak power */
+.adtab.on ~ .wire{height:14px;top:105px;opacity:1}
+.adtab.on ~ .wire::before{width:100%;opacity:1;animation:mFlow .35s linear infinite;
+  background:repeating-linear-gradient(90deg,#fff 0 7px,transparent 7px 17px) 0 0/17px 100%}
+
+@keyframes mShake{0%,100%{transform:translateX(0)}50%{transform:translateX(1px)}}
+@keyframes mCell{0%,100%{opacity:.2}50%{opacity:1}}
+@keyframes mBlink{50%{opacity:.3}}
+@keyframes mFlow{to{background-position:17px 0}}
+</style>
+
+<script>
+(function () {
+  function gear(cls, y, r) {
+    return '<g class="' + cls + '" fill="none" stroke="currentColor">' +
+      '<circle cx="26" cy="' + y + '" r="' + r + '" stroke-width="5" stroke-dasharray="4 3.85"/>' +
+      '<circle cx="26" cy="' + y + '" r="' + (r - 4) + '" stroke-width="2"/>' +
+      '<path d="M' + (26 - r + 4) + ' ' + y + 'h' + (2 * r - 8) + '" stroke-width="2"/></g>';
+  }
+  var cells = [0, 1, 2, 3].map(function (i) {
+    return '<rect class="cell" x="13" y="' + (112 - i * 11) + '" width="26" height="7" rx="2" fill="currentColor" style="animation-delay:' + (i * 0.2) + 's"/>';
+  }).join('');
+  var art = '<svg viewBox="0 0 52 158" aria-hidden="true">' +
+    gear('gear', 24, 14) + gear('gear2', 55, 11) +
+    '<rect x="9" y="72" width="34" height="52" rx="6" fill="#050c14" stroke="currentColor" stroke-width="2"/>' + cells +
+    '<path class="bolt" d="M29 129L17 145h8l-2 11 12-17h-8z" fill="#fff"/></svg>';
+
+  var pg = document.getElementById('pg');
+
+  document.querySelectorAll('.row').forEach(function (row) {
+    var tab = row.querySelector('.adtab');
+    var m = document.createElement('span');
+    m.className = 'mach';
+    m.style.color = 'var(--c)';
+    m.innerHTML = art;
+    tab.appendChild(m);
+
+    var wasOn = false;
+    function sync() {
+      var on = tab.classList.contains('on');
+      if (on) {
+        // Is stage ka gol turant chalu
+        if (!row.classList.contains('boosted')) row.classList.add('boosted');
+        var atom = row.querySelector('#atom');
+        if (atom && atom.unpauseAnimations) atom.unpauseAnimations();
+      }
+      // Ad poora hone par ad page band, taaki machine dikhe
+      if (on && !wasOn && !pg.hidden) {
+        setTimeout(function () {
+          if (pg.classList.contains('open')) document.getElementById('pgBack').click();
+        }, 1200);
+      }
+      wasOn = on;
+    }
+    var watch = new MutationObserver(sync);
+    watch.observe(row, { attributes: true, attributeFilter: ['class'] });
+    watch.observe(tab, { attributes: true, attributeFilter: ['class'] });
+    sync();
+  });
+})();
+</script>
 </body>
 </html>
