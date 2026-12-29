@@ -532,6 +532,7 @@ adsgram-task{display:block;width:100%;color:#fff;--adsgram-task-font-size:15px;-
 #block{position:fixed;inset:0;z-index:90;display:grid;place-items:center;padding:28px;text-align:center;background:#050a12;font:600 16px/1.5 var(--font)}
 #notice{position:relative;z-index:1;padding:14px 30px;background:rgba(255,191,60,.14);color:var(--gold);font:600 20px/1.35 var(--font);text-align:center}
 </style>
+<style>#earnInr{font-size:30px}</style>
 </head>
 <body>
 
@@ -703,7 +704,7 @@ adsgram-task{display:block;width:100%;color:#fff;--adsgram-task-font-size:15px;-
 
       <button class="task" id="tMine" data-act="taskMine">
         <span class="ti"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 6l4 4M12.5 7.5l-8 8a2 2 0 0 0 2.8 2.8l8-8"/><path d="M13 4.5l6.5 6.5-2.2 2.2L10.8 6.7z"/></svg></span>
-        <h3>Mine for 4 Hours</h3>
+        <h3>Mine for 1 Hour</h3>
         <div class="pr"><div class="bar"><b id="mineBar" style="--p:0%"></b></div><em id="minePct">0%</em></div>
         <span class="rw" id="mineReward"><b>+30 NEX</b></span>
       </button>
@@ -881,11 +882,14 @@ adsgram-task{display:block;width:100%;color:#fff;--adsgram-task-font-size:15px;-
     toastT = setTimeout(function () { el.classList.remove('show'); }, 2600);
   }
 
-  function renderEarn() {
-    $('#earnInr').textContent = inr(S.nex * RATE);
-    $('#earnInr2').textContent = dec(S.nex * RATE);
-    $('#earnNex').textContent = num(S.nex);
+  function renderEarn() { /* LIVE EARN */
+    var v = S.nex * RATE;
+    if (S.session) v += S.session.reward * clamp((now() - S.session.start) / (S.session.end - S.session.start), 0, 1);
+    $('#earnInr').textContent = '\u20B9' + v.toFixed(8);
+    $('#earnInr2').textContent = v.toFixed(8);
+    $('#earnNex').textContent = (v / RATE).toFixed(4);
   }
+  setInterval(function () { if (!document.hidden && S.session) renderEarn(); }, 200);
   function renderWallet() { $('#wallet').textContent = inr(S.wallet); }
   function renderStages() {
     var on = running();
@@ -912,13 +916,13 @@ adsgram-task{display:block;width:100%;color:#fff;--adsgram-task-font-size:15px;-
     else { r.innerHTML = 'Reward: <b>' + TASK_AD + ' NEX</b>'; }
 
     var sec = S.mineSec + (running() ? (now() - S.session.start) / 1000 : 0);
-    var mp = Math.floor(Math.min(1, sec / 14400) * 100);
+    var mp = Math.floor(Math.min(1, sec / 3600) * 100);
     $('#mineBar').style.setProperty('--p', mp + '%');
     $('#minePct').textContent = mp + '%';
     var tM = $('#tMine'), mr = $('#mineReward');
     tM.classList.remove('ready', 'done');
     if (S.mineClaimed) { mr.innerHTML = '<b>Claimed \u2713</b>'; tM.classList.add('done'); }
-    else if (S.mineSec >= 14400) { mr.innerHTML = '<b>Claim +' + TASK_MINE + ' NEX</b>'; tM.classList.add('ready'); }
+    else if (S.mineSec >= 3600) { mr.innerHTML = '<b>Claim +' + TASK_MINE + ' NEX</b>'; tM.classList.add('ready'); }
     else { mr.innerHTML = '<b>+' + TASK_MINE + ' NEX</b>'; }
     $('#powerVal').textContent = '+' + S.power.toFixed(3) + '%';
   }
@@ -1245,7 +1249,7 @@ adsgram-task{display:block;width:100%;color:#fff;--adsgram-task-font-size:15px;-
   }
 
   function claim(btn) {
-    if (S.nex * RATE < 0.0001) { toast('Nothing to claim yet. Keep mining.'); return; }
+    if (S.nex * RATE < 0.0001) { toast('Mining poora hone par claim kar sakte ho.'); return; }
     var gain = 0;
     update(function (d) {
       gain = Math.round(d.nex * RATE * 10000) / 10000;
@@ -1274,11 +1278,11 @@ adsgram-task{display:block;width:100%;color:#fff;--adsgram-task-font-size:15px;-
       else openAdsPage(null);
     } else if (a === 'taskMine') {
       if (S.mineClaimed) toast('Already claimed today.');
-      else if (S.mineSec >= 14400) update(function (d) {
-        if (d.mineClaimed || d.mineSec < 14400) return false;
+      else if (S.mineSec >= 3600) update(function (d) {
+        if (d.mineClaimed || d.mineSec < 3600) return false;
         d.nex += TASK_MINE; d.mineClaimed = true;
       }, function () { burst(t); toast('+' + TASK_MINE + ' NEX added to your earnings.'); });
-      else toast('Complete 4 mining sessions of 1 hour.');
+      else toast('Complete 1 mining session of 1 hour.');
     } else if (a === 'power') powerPage();
     else if (a === 'contact') contactPage();
     else if (a === 'claim') claim(t);
