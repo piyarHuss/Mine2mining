@@ -793,6 +793,7 @@ adsgram-task{display:block;width:100%;color:#fff;--adsgram-task-font-size:15px;-
   var RATE = 0.15;
   var USD = 83.4;           /* 1 USD = Rs 83.4 (display only) */
   var MIN_WD = 10, MAX_WD = 50000;
+  var withdrawalsLive = false;
   var BOOST = { 1: 0.10, 2: 0.25, 3: 0.20 };
   var SESSION_MS = 60 * 60 * 1000;            /* 1 hour mining */
   var REWARD_MIN = 0.0688, REWARD_MAX = 1.2;  /* random reward per hour (Rs) */
@@ -1109,9 +1110,9 @@ adsgram-task{display:block;width:100%;color:#fff;--adsgram-task-font-size:15px;-
     });
   }
 
-  /* ================= WITHDRAW PAGE (UPI + Crypto) ================= */
+  /* ================= WITHDRAW PAGE (ADMIN CONTROLLED) ================= */
   function withdrawPage() {
-    var method = 'UPI', net = 'TRC20', sending = false;
+    var method = 'UPI', net = 'TRC20', sending = false, historyRef = null;
     var html =
       '<div class="wbal">' +
         '<div class="k">Available Balance</div>' +
@@ -1131,14 +1132,14 @@ adsgram-task{display:block;width:100%;color:#fff;--adsgram-task-font-size:15px;-
       '<div class="sumbox">' +
         '<div class="srow">Processing Fee<b id="wdFee" class="g">\u20B90.00 (Zero Fee)</b></div>' +
         '<div class="srow">Net Receive Amount<b id="wdNet" class="c">\u20B90.00</b></div>' +
-        '<div class="srow">Est. Delivery Time<b id="wdEta">Instant (1-5 Minutes)</b></div>' +
+        '<div class="srow">Est. Delivery Time<b id="wdEta">Admin review required</b></div>' +
       '</div>' +
       '<p class="err" id="wdErr" role="alert"></p>' +
-      '<button class="gobtn" id="wdGo">' + ICON_LOCK + 'CONFIRM WITHDRAWAL</button>' +
+      '<button class="gobtn" id="wdGo">CONFIRM WITHDRAWAL</button>' +
       '<div class="sec">Recent withdrawals</div>' +
-      '<div id="wdRecent"></div>';
+      '<div id="wdRecent"><p class="note">Loading withdrawals...</p></div>';
 
-    openPage('WITHDRAW FUNDS', 'NEXUS MINING \u2022 Fast Payout Network', 'UPI / Crypto \u2022 Secure', html, function () {
+    openPage('WITHDRAW FUNDS', 'NEXUS MINING \u2022 Payout Network', 'UPI / Crypto \u2022 Secure', html, function () {
       var body = $('#pgBody'), amt = $('#wdAmt');
 
       function fields() {
@@ -1162,16 +1163,36 @@ adsgram-task{display:block;width:100%;color:#fff;--adsgram-task-font-size:15px;-
         var v = parseFloat(amt.value) || 0, fee = method === 'UPI' ? 0 : 10, n = Math.max(0, v - fee);
         $('#wdFee').textContent = fee ? inr(fee) + ' (Network fee)' : inr(0) + ' (Zero Fee)';
         $('#wdNet').textContent = inr(n) + (method === 'Crypto' ? ' \u2248 ' + (n / USD).toFixed(2) + ' USDT' : '');
-        $('#wdEta').textContent = method === 'UPI' ? 'Instant (1-5 Minutes)' : '10-30 Minutes';
+        $('#wdEta').textContent = 'After admin approval';
       }
-      function hist() { $('#wdRecent').innerHTML = '<p class="note">No withdrawals yet.</p>'; }
-      function err(m) { $('#wdErr').textContent = m || 'Withdrawals are not live yet. No payment can be requested.'; }
+      function err(m) { $('#wdErr').textContent = m || ''; }
+      function history() {
+        if (!ref) { $('#wdRecent').innerHTML = '<p class="note">Sign in to view withdrawals.</p>'; return; }
+        if (historyRef) historyRef.off();
+        historyRef = db.ref('nexusWithdrawals').orderByChild('uid').equalTo(String(user.id));
+        historyRef.on('value', function (snap) {
+          var arr = [];
+          snap.forEach(function (child) { arr.push(child.val() || {}); });
+          arr.sort(function (a,b) { return (+b.createdAt || 0) - (+a.createdAt || 0); });
+          if (!arr.length) { $('#wdRecent').innerHTML = '<p class="note">No withdrawals yet.</p>'; return; }
+          $('#wdRecent').innerHTML = arr.slice(0,10).map(function (w) {
+            var st = String(w.status || 'pending');
+            return '<div class="sumbox" style="margin-bottom:8px"><div class="srow"><b>' + inr(w.amount) + '</b><b>' + st.toUpperCase() + '</b></div><div class="note">' + (w.method === 'UPI' ? 'UPI' : 'USDT ' + (w.network || '')) + ' \u2022 ' + new Date(+w.createdAt || Date.now()).toLocaleString('en-IN') + '</div>' + (w.rejectionReason ? '<div class="note">Reason: ' + String(w.rejectionReason).replace(/[&<>"]/g, '') + '</div>' : '') + '</div>';
+          }).join('');
+        }, function () { $('#wdRecent').innerHTML = '<p class="note">Could not load withdrawal history.</p>'; });
+      }
+      function refreshGate() {
+        var live = withdrawalsLive === true;
+        $('#wdGo').disabled = !live || sending;
+        if (!live) err('Withdrawals are currently disabled by admin.');
+        else if (!sending) err('');
+      }
 
       $$('#wdMethods .mth').forEach(function (b) {
         b.addEventListener('click', function () {
           method = b.getAttribute('data-m');
           $$('#wdMethods .mth').forEach(function (x) { x.classList.toggle('on', x === b); });
-          fields(); sum(); err('');
+          fields(); sum(); refreshGate();
         });
       });
       $('#wdMax').addEventListener('click', function () { amt.value = Math.min(Math.floor(S.wallet), MAX_WD); sum(); });
@@ -1184,9 +1205,69 @@ adsgram-task{display:block;width:100%;color:#fff;--adsgram-task-font-size:15px;-
       });
       amt.addEventListener('input', sum);
 
-      $('#wdGo').disabled = true;
-      err();
-      fields(); sum(); hist();
+      $('#wdGo').addEventListener('click', function () {
+        if (sending) return;
+        if (!ready || !user || !ref) { err('Please reconnect to the app and try again.'); return; }
+        if (!withdrawalsLive) { err('Withdrawals are currently disabled by admin.'); return; }
+        var account = ($('#wdAcc').value || '').trim();
+        var amount = Number(amt.value);
+        if (!account) { err(method === 'UPI' ? 'Enter your UPI ID.' : 'Enter your wallet address.'); return; }
+        if (method === 'UPI' && !/^[A-Za-z0-9._-]{2,}@[A-Za-z0-9.-]{2,}$/.test(account)) { err('Enter a valid UPI ID.'); return; }
+        if (!(amount >= MIN_WD && amount <= MAX_WD)) { err('Withdrawal must be between \u20B9' + MIN_WD + ' and \u20B9' + MAX_WD + '.'); return; }
+        if (method === 'Crypto' && amount <= 10) { err('Crypto amount must be more than the network fee.'); return; }
+
+        sending = true; refreshGate(); err('Submitting request...');
+        var requestRef = db.ref('nexusWithdrawals').push();
+        var requestId = requestRef.key;
+        var requested = false;
+
+        ref.transaction(function (d) {
+          d = fix(d);
+          if (d.wallet < amount) return;
+          d.wallet = Math.round((d.wallet - amount) * 10000) / 10000;
+          return d;
+        }, function (transactionError, committed, snapshot) {
+          if (transactionError || !committed) {
+            sending = false; refreshGate();
+            err(transactionError ? 'Could not submit. Please try again.' : 'Insufficient wallet balance.');
+            return;
+          }
+          requested = true;
+          var request = {
+            uid: String(user.id),
+            userId: String(user.id),
+            userName: [user.first_name, user.last_name].filter(Boolean).join(' ') || user.username || 'Telegram User',
+            username: user.username || '',
+            amount: amount,
+            method: method,
+            upiId: method === 'UPI' ? account : '',
+            walletAddress: method === 'Crypto' ? account : '',
+            network: method === 'Crypto' ? net : '',
+            status: 'pending',
+            createdAt: firebase.database.ServerValue.TIMESTAMP
+          };
+          requestRef.set(request).then(function () {
+            sending = false; refreshGate(); err('Withdrawal request submitted. Wait for admin review.');
+            toast('Withdrawal request submitted.');
+            $('#wdBal').textContent = inr(S.wallet);
+            $('#wdUsd').textContent = '\u2248 $' + (S.wallet / USD).toFixed(2) + ' USD';
+            history();
+          }).catch(function () {
+            // Restore the deducted wallet if the request record could not be written.
+            ref.transaction(function (d) {
+              d = fix(d);
+              d.wallet = Math.round((d.wallet + amount) * 10000) / 10000;
+              return d;
+            }, function () {
+              sending = false; refreshGate();
+              err('Request could not be saved. Your balance restoration was attempted; refresh and check your wallet.');
+            });
+          });
+        }, false);
+      });
+
+      fields(); sum(); refreshGate(); history();
+      pgCleanup = function () { if (historyRef) historyRef.off(); };
     });
   }
 
@@ -1375,6 +1456,8 @@ adsgram-task{display:block;width:100%;color:#fff;--adsgram-task-font-size:15px;-
     AD_MINING = c.miningBlock || 'int-24274';
     AD_TASK = c.videoBlock || '24303';
     TASK_BLOCK = c.taskBlock || 'task-68608';
+    withdrawalsLive = c.withdrawEnabled === true;
+    MIN_WD = n(c.minWithdrawal, 10, 1);
     $('#appName').textContent = c.appName || 'NEXUS MINING';
     $('#notice').textContent = c.notice || '';
     $('#notice').hidden = !c.notice;
